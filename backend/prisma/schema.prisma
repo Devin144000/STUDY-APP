@@ -1,0 +1,469 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChannelType {
+  messaging
+  team
+  video
+}
+
+enum MemberRole {
+  member
+  moderator
+  admin
+  owner
+}
+
+enum MessageType {
+  regular
+  reply
+  system
+  ephemeral
+  error
+  deleted
+}
+
+enum InviteStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum AttachmentType {
+  image
+  video
+  audio
+  file
+  link
+  giphy
+}
+
+model User {
+  id                        String   @id
+  clerkId                   String?  @unique
+  username                  String?  @unique
+  name                      String   @default("Guest")
+  email                     String?
+  image                     String?
+  language                  String   @default("en")
+  role                      String   @default("user")
+  online                    Boolean  @default(false)
+  banned                    Boolean  @default(false)
+  shadowBanned              Boolean  @default(false)
+  deactivatedAt             DateTime?
+  deletedAt                 DateTime?
+  lastActive                DateTime?
+  privacySettings           Json     @default("{}")
+  pushNotificationSettings  Json     @default("{}")
+  teams                     String[] @default([])
+  extraData                 Json     @default("{}")
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  createdChannels   Channel[]       @relation("CreatedChannels")
+  truncatedChannels Channel[]       @relation("TruncatedChannels")
+  messages          Message[]       @relation("UserMessages")
+  pinnedMessages    Message[]       @relation("PinnedMessages")
+  blocksGiven       UserBlock[]     @relation("BlockedUsers")
+  blocksReceived    UserBlock[]     @relation("BlockedByUsers")
+  studyPartners     StudyPartner[]  @relation("StudyPartners")
+  studyPartnerOf    StudyPartner[]  @relation("StudyPartnerOf")
+
+  reactions          Reaction[]
+  threadParticipants ThreadParticipant[]
+  polls              Poll[]
+  pollVotes          PollVote[]
+  channelMembers     ChannelMember[]
+  userReads          UserRead[]
+  devices            UserDevice[]
+  studySessions      StudySession[]
+  studyStreak        StudyStreak?
+  events             Event[]
+  auditLogs          AuditLog[]
+}
+
+model ChannelTypeConfig {
+  name                    String   @id
+  description             String?
+  maxMembers              Int      @default(2)
+  autoTranslationEnabled  Boolean  @default(false)
+  typingIndicatorsEnabled Boolean  @default(true)
+  reactionsEnabled        Boolean  @default(true)
+  repliesEnabled          Boolean  @default(true)
+  quotesEnabled           Boolean  @default(true)
+  pollsEnabled            Boolean  @default(true)
+  fileUploadsEnabled      Boolean  @default(true)
+  imageUploadsEnabled     Boolean  @default(true)
+  audioUploadsEnabled     Boolean  @default(true)
+  videoUploadsEnabled     Boolean  @default(true)
+  createdAt               DateTime @default(now())
+}
+
+model Channel {
+  id                      String
+  type                    ChannelType
+  cid                     String       @unique @default("")
+  name                    String?
+  image                   String?
+  team                    String?
+  createdById             String?
+  createdBy               User?        @relation("CreatedChannels", fields: [createdById], references: [id])
+  configOverrides         Json         @default("{}")
+  frozen                  Boolean      @default(false)
+  disabled                Boolean      @default(false)
+  hidden                  Boolean      @default(false)
+  blocked                 Boolean      @default(false)
+  autoTranslationEnabled  Boolean      @default(false)
+  autoTranslationLanguage String?
+  cooldown                Int          @default(0)
+  hideMessagesBefore      DateTime?
+  filterTags              String[]     @default([])
+  memberCount             Int          @default(0)
+  messageCount            Int          @default(0)
+  lastMessageAt           DateTime?
+  truncatedAt             DateTime?
+  truncatedById           String?
+  truncatedBy             User?        @relation("TruncatedChannels", fields: [truncatedById], references: [id])
+  muted                   Boolean      @default(false)
+  muteExpiresAt           DateTime?
+  extraData               Json         @default("{}")
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  deletedAt               DateTime?
+
+  members      ChannelMember[]
+  messages     Message[]
+  userReads    UserRead[]
+  polls        Poll[]
+  studySessions StudySession[]
+  studyPartners StudyPartner[]
+  events       Event[]
+
+  @@id([type, id])
+}
+
+model ChannelMember {
+  channelType         ChannelType
+  channelId           String
+  userId              String
+  user                User        @relation(fields: [userId], references: [id])
+  role                MemberRole  @default(member)
+  channelRole         String?
+  invited             Boolean     @default(false)
+  inviteAcceptedAt    DateTime?
+  inviteRejectedAt    DateTime?
+  status              InviteStatus? @default(accepted)
+  banned              Boolean     @default(false)
+  shadowBanned        Boolean     @default(false)
+  banExpires          DateTime?
+  isModerator         Boolean     @default(false)
+  notificationsMuted  Boolean     @default(false)
+  archivedAt          DateTime?
+  pinnedAt            DateTime?
+  extraData           Json        @default("{}")
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  channel Channel @relation(fields: [channelType, channelId], references: [type, id], onDelete: Cascade)
+
+  @@id([channelType, channelId, userId])
+}
+
+model Message {
+  id                        String      @id
+  channelType               ChannelType
+  channelId                 String
+  cid                       String
+  userId                    String
+  user                      User        @relation("UserMessages", fields: [userId], references: [id])
+  parentId                  String?
+  parent                    Message?    @relation("ThreadReplies", fields: [parentId], references: [id])
+  replies                   Message[]   @relation("ThreadReplies")
+  quotedMessageId           String?
+  quotedMessage             Message?    @relation("QuotedMessages", fields: [quotedMessageId], references: [id])
+  quotedBy                  Message[]   @relation("QuotedMessages")
+  pollId                    String?
+  type                      MessageType @default(regular)
+  text                      String?
+  html                      String?
+  mml                       String?
+  command                   String?
+  args                      String?
+  silent                    Boolean     @default(false)
+  shadowed                  Boolean     @default(false)
+  pinned                    Boolean     @default(false)
+  pinnedAt                  DateTime?
+  pinnedById                String?
+  pinnedBy                  User?       @relation("PinnedMessages", fields: [pinnedById], references: [id])
+  pinExpires                DateTime?
+  showInChannel             Boolean?    @default(true)
+  restrictedVisibility      String[]    @default([])
+  replyCount                Int         @default(0)
+  deletedReplyCount         Int         @default(0)
+  mentionedUserIds          String[]    @default([])
+  reactionCounts            Json        @default("{}")
+  reactionScores            Json        @default("{}")
+  beforeMessageSendFailed   Boolean     @default(false)
+  status                    String?
+  extraData                 Json        @default("{}")
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+  deletedAt                 DateTime?
+
+  channel      Channel             @relation(fields: [channelType, channelId], references: [type, id], onDelete: Cascade)
+  attachments  MessageAttachment[]
+  reactions    Reaction[]
+  participants ThreadParticipant[]
+
+  @@index([channelType, channelId, createdAt(sort: Desc)])
+  @@index([parentId])
+  @@index([pinned])
+}
+
+model MessageAttachment {
+  id              String         @id @default(uuid())
+  messageId       String
+  message         Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  type            AttachmentType
+  title           String?
+  description     String?
+  imageUrl        String?
+  thumbUrl        String?
+  fileUrl         String?
+  fileSize        Int?
+  mimeType        String?
+  authorName      String?
+  authorLink      String?
+  ogScrapeUrl     String?
+  text            String?
+  giphyId         String?
+  audioDuration   Float?
+  videoDuration   Float?
+  extraData       Json           @default("{}")
+  createdAt       DateTime       @default(now())
+
+  @@index([messageId])
+  @@index([type])
+}
+
+model Reaction {
+  id        String   @id @default(uuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  emojiCode String?
+  score     Int      @default(1)
+  extraData Json     @default("{}")
+  createdAt DateTime @default(now())
+  deletedAt DateTime?
+
+  @@unique([messageId, userId, type])
+  @@index([messageId])
+  @@index([userId])
+}
+
+model ThreadParticipant {
+  messageId   String
+  message     Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  lastReadAt  DateTime?
+  replyCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@id([messageId, userId])
+}
+
+model Poll {
+  id                         String       @id
+  channelType                ChannelType
+  channelId                  String
+  channel                    Channel      @relation(fields: [channelType, channelId], references: [type, id], onDelete: Cascade)
+  name                       String
+  description                String?
+  enforceUniqueVote          Boolean      @default(true)
+  maxVotesAllowed            Int          @default(1)
+  votingVisibility           String       @default("public")
+  allowUserSuggestedOptions  Boolean      @default(false)
+  status                     String       @default("active")
+  extraData                  Json         @default("{}")
+  createdById                String
+  createdBy                  User         @relation(fields: [createdById], references: [id])
+  createdAt                  DateTime     @default(now())
+  updatedAt                  DateTime     @updatedAt
+  closedAt                   DateTime?
+  deletedAt                  DateTime?
+
+  options PollOption[]
+  votes   PollVote[]
+
+  @@index([channelType, channelId])
+}
+
+model PollOption {
+  id        String   @id
+  pollId    String
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  text      String
+  voteCount Int      @default(0)
+  position  Int      @default(0)
+  extraData Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  votes PollVote[]
+
+  @@index([pollId])
+}
+
+model PollVote {
+  id        String   @id
+  pollId    String
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  optionId  String
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  isRemoved Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([pollId, optionId, userId])
+  @@index([pollId])
+  @@index([userId])
+  @@index([optionId])
+}
+
+model UserRead {
+  userId         String
+  user           User       @relation(fields: [userId], references: [id])
+  channelType    ChannelType
+  channelId      String
+  channel        Channel    @relation(fields: [channelType, channelId], references: [type, id], onDelete: Cascade)
+  lastReadAt     DateTime   @default(now())
+  unreadMessages Int        @default(0)
+  createdAt      DateTime   @default(now())
+
+  @@id([userId, channelType, channelId])
+}
+
+model UserBlock {
+  userId        String
+  user          User   @relation("BlockedUsers", fields: [userId], references: [id])
+  blockedUserId String
+  blockedUser   User   @relation("BlockedByUsers", fields: [blockedUserId], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@id([userId, blockedUserId])
+}
+
+model UserDevice {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  deviceToken String
+  deviceType  String
+  platform    String?
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, deviceToken])
+  @@index([userId])
+}
+
+model StudySession {
+  id              String       @id @default(uuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id])
+  channelType     ChannelType?
+  channelId       String?
+  channel         Channel?     @relation(fields: [channelType, channelId], references: [type, id], onDelete: SetNull)
+  durationMinutes Int          @default(0)
+  note            String?
+  startedAt       DateTime     @default(now())
+  endedAt         DateTime?
+  createdAt       DateTime     @default(now())
+
+  @@index([userId])
+  @@index([userId, startedAt(sort: Desc)])
+}
+
+model StudyPartner {
+  userId               String
+  user                 User     @relation("StudyPartners", fields: [userId], references: [id])
+  partnerId            String
+  partner              User     @relation("StudyPartnerOf", fields: [partnerId], references: [id])
+  channelType          ChannelType
+  channelId            String
+  channel              Channel  @relation(fields: [channelType, channelId], references: [type, id], onDelete: Cascade)
+  sessionsCount        Int      @default(0)
+  totalDurationMinutes Int      @default(0)
+  lastStudyAt          DateTime?
+  createdAt            DateTime @default(now())
+
+  @@id([userId, partnerId])
+  @@index([partnerId])
+}
+
+model StudyStreak {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  currentStreak  Int      @default(0)
+  longestStreak  Int      @default(0)
+  lastStudyDate  DateTime? @db.Date
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+}
+
+model Event {
+  id          String       @id @default(uuid())
+  channelType ChannelType?
+  channelId   String?
+  channel     Channel?     @relation(fields: [channelType, channelId], references: [type, id], onDelete: SetNull)
+  userId      String?
+  user        User?        @relation(fields: [userId], references: [id])
+  type        String
+  extraData   Json         @default("{}")
+  createdAt   DateTime     @default(now())
+
+  @@index([channelType, channelId])
+  @@index([type])
+  @@index([createdAt(sort: Desc)])
+}
+
+model Command {
+  name        String   @id
+  description String?
+  args        String?
+  set         String?
+  extraData   Json     @default("{}")
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id])
+  action      String
+  entityType  String
+  entityId    String
+  oldValue    Json?
+  newValue    Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt(sort: Desc)])
+}

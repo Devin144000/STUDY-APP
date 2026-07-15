@@ -1,0 +1,39 @@
+import { Request, Response, NextFunction } from "express";
+import { clerkClient } from "../lib/clerk";
+import { prisma } from "../lib/prisma";
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  try {
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) {
+      res.status(401).json({ error: "Missing or invalid Authorization header" });
+      return;
+    }
+
+    const token = header.slice(7);
+    const session = await clerkClient.sessions.verifySession(token, { token });
+
+    const clerkUserId = session.userId;
+
+    let user = await prisma.user.findUnique({ where: { clerkId: clerkUserId } });
+
+    if (!user) {
+      const clerkUser = await clerkClient.users.getUser(clerkUserId);
+      user = await prisma.user.create({
+        data: {
+          id: clerkUser.id,
+          clerkId: clerkUser.id,
+          name: clerkUser.fullName || clerkUser.username || "Guest",
+          email: clerkUser.primaryEmailAddress?.emailAddress,
+          image: clerkUser.imageUrl,
+        },
+      });
+    }
+
+    req.authUserId = user.id;
+    req.authUser = user;
+    next();
+  } catch (error) {
+    res.status(401).json({ error: "Invalid or expired token" });
+  }
+}
