@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
+import { verifyToken } from "@clerk/backend";
 import { clerkClient } from "../lib/clerk";
 import { prisma } from "../lib/prisma";
+import { env } from "../config/env";
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
@@ -11,7 +13,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const token = header.slice(7);
-    const payload = await clerkClient.verifyToken(token);
+    const payload = await verifyToken(token, { secretKey: env.CLERK_SECRET_KEY });
     const clerkUserId = payload.sub;
 
     let user = await prisma.user.findUnique({ where: { clerkId: clerkUserId } });
