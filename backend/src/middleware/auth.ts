@@ -11,9 +11,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const token = header.slice(7);
-    const session = await clerkClient.sessions.verifySession(token, { token });
-
-    const clerkUserId = session.userId;
+    const payload = await clerkClient.verifyToken(token);
+    const clerkUserId = payload.sub;
 
     let user = await prisma.user.findUnique({ where: { clerkId: clerkUserId } });
 

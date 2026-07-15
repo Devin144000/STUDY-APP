@@ -26,8 +26,9 @@ router.get("/explore", requireAuth, async (req: Request, res: Response) => {
 });
 
 router.get("/:id", requireAuth, async (req: Request, res: Response) => {
+  const userId = req.params.id as string;
   const user = await prisma.user.findUnique({
-    where: { id: req.params.id },
+    where: { id: userId },
     select: { id: true, name: true, image: true, online: true, lastActive: true, language: true },
   });
   if (!user) {

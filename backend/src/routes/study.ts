@@ -1,11 +1,12 @@
 import { Router, Request, Response } from "express";
 import { requireAuth } from "../middleware/auth";
 import { logStudySession, getStudySessions, getStudyPartners } from "../services/studyService";
+import { getUserProfile } from "../services/userService";
+import { prisma } from "../lib/prisma";
 
 const router = Router();
 
 router.get("/stats", requireAuth, async (req: Request, res: Response) => {
-  const { getUserProfile } = await import("../services/userService");
   const profile = await getUserProfile(req.authUserId!);
   res.json(profile.stats);
 });
@@ -34,7 +35,6 @@ router.get("/partners", requireAuth, async (req: Request, res: Response) => {
 });
 
 router.get("/streak", requireAuth, async (req: Request, res: Response) => {
-  const { prisma } = await import("../lib/prisma");
   const streak = await prisma.studyStreak.findUnique({
     where: { userId: req.authUserId },
   });
